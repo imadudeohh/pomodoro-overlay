@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  body { margin: 0; background: transparent; font-family: Arial, sans-serif; color: #ffffff; }
+  .box { display: inline-block; padding: 10px 16px; background: rgba(0, 0, 0, 0.72); border-radius: 8px; }
+  .session { font-size: 13px; letter-spacing: 1px; color: #00e676; font-weight: bold; }
+  .time { font-size: 36px; font-weight: bold; line-height: 1.1; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="session" id="sessionLabel">FOCUS #1</div>
+    <div class="time" id="timer">60:00</div>
+  </div>
+  <script>
+    const focusSec = 60 * 60;
+    const breakSec = 10 * 60;
+    let sessionNum = 1;
+    let isFocus = true;
+    let remaining = focusSec;
+
+    function render() {
+      document.getElementById("sessionLabel").textContent =
+        (isFocus ? "FOCUS #" : "BREAK #") + sessionNum;
+      const mins = String(Math.floor(remaining / 60)).padStart(2, "0");
+      const secs = String(remaining % 60).padStart(2, "0");
+      document.getElementById("timer").textContent = `${mins}:${secs}`;
+    }
+
+    render();
+
+    setInterval(() => {
+      if (remaining > 0) {
+        remaining--;
+      } else if (isFocus) {
+        isFocus = false;
+        remaining = breakSec;
+      } else {
+        sessionNum++;
+        isFocus = true;
+        remaining = focusSec;
+      }
+      render();
+    }, 1000);
+  </script>
+</body>
+</html>
