@@ -1,29 +1,87 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta charset="UTF-8">
-<style>
-  body { margin: 0; background: transparent; font-family: Arial, sans-serif; color: #ffffff; }
-  .box { display: inline-block; padding: 10px 16px; background: rgba(0, 0, 0, 0.72); border-radius: 8px; }
-  .session { font-size: 13px; letter-spacing: 1px; color: #00e676; font-weight: bold; }
-  .time { font-size: 36px; font-weight: bold; line-height: 1.1; }
-</style>
+  <meta charset="UTF-8">
+  <title>Pomodoro Overlay</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 12px;
+      background: transparent;
+      font-family: Arial, sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+    }
+    .box {
+      display: inline-block;
+      padding: 12px 18px;
+      background: rgba(0, 0, 0, 0.75);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .session {
+      font-size: 14px;
+      letter-spacing: 1.5px;
+      color: #ff9100;
+      font-weight: bold;
+      margin-bottom: 2px;
+    }
+    .time {
+      font-size: 40px;
+      font-weight: bold;
+      line-height: 1;
+    }
+  </style>
 </head>
 <body>
   <div class="box">
-    <div class="session" id="sessionLabel">FOCUS #1</div>
-    <div class="time" id="timer">60:00</div>
+    <div class="session" id="sessionLabel">PREP</div>
+    <div class="time" id="timer">01:00</div>
   </div>
+
+  <!-- Continuous Forest Rain Loop -->
+  <audio id="forestRain" loop autoplay preload="auto">
+    <source src="./forest-rain.mp3" type="audio/mpeg">
+  </audio>
+
   <script>
+    const rainAudio = document.getElementById("forestRain");
+    rainAudio.volume = 0.25;
+
+    function ensureRainPlaying() {
+      if (rainAudio.paused) {
+        rainAudio.play().catch(() => {});
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", ensureRainPlaying);
+    window.addEventListener("pointerdown", ensureRainPlaying, { once: true });
+    window.addEventListener("keydown", ensureRainPlaying, { once: true });
+    setInterval(ensureRainPlaying, 5000);
+
+    // 1-minute prep, then 60-minute focus / 10-minute break
+    const prepSec = 1 * 60;
     const focusSec = 60 * 60;
     const breakSec = 10 * 60;
+
+    let currentPhase = "prep";
     let sessionNum = 1;
-    let isFocus = true;
-    let remaining = focusSec;
+    let remaining = prepSec;
 
     function render() {
-      document.getElementById("sessionLabel").textContent =
-        (isFocus ? "FOCUS #" : "BREAK #") + sessionNum;
+      const sessionLabel = document.getElementById("sessionLabel");
+
+      if (currentPhase === "prep") {
+        sessionLabel.textContent = "PREP";
+        sessionLabel.style.color = "#ff9100";
+      } else if (currentPhase === "focus") {
+        sessionLabel.textContent = "FOCUS #" + sessionNum;
+        sessionLabel.style.color = "#00e676";
+      } else {
+        sessionLabel.textContent = "BREAK #" + sessionNum;
+        sessionLabel.style.color = "#29b6f6";
+      }
+
       const mins = String(Math.floor(remaining / 60)).padStart(2, "0");
       const secs = String(remaining % 60).padStart(2, "0");
       document.getElementById("timer").textContent = `${mins}:${secs}`;
@@ -34,12 +92,15 @@
     setInterval(() => {
       if (remaining > 0) {
         remaining--;
-      } else if (isFocus) {
-        isFocus = false;
+      } else if (currentPhase === "prep") {
+        currentPhase = "focus";
+        remaining = focusSec;
+      } else if (currentPhase === "focus") {
+        currentPhase = "break";
         remaining = breakSec;
       } else {
         sessionNum++;
-        isFocus = true;
+        currentPhase = "focus";
         remaining = focusSec;
       }
       render();
