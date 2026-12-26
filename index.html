@@ -4,39 +4,73 @@
   <meta charset="UTF-8">
   <title>Pomodoro Overlay</title>
   <style>
+    :root { --scale: 1; }  /* change to resize: 0.8 smaller, 1.3 bigger */
     body {
       margin: 0;
       padding: 12px;
       background: transparent;
-      font-family: Arial, sans-serif;
+      font-family: "Segoe UI", Arial, sans-serif;
       color: #ffffff;
       overflow: hidden;
     }
-    .box {
-      display: inline-block;
-      padding: 12px 18px;
-      background: rgba(0, 0, 0, 0.75);
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-    }
+    .box { display: inline-block; text-align: center; zoom: var(--scale); }
     .session {
+      display: inline-block;
       font-size: 14px;
       letter-spacing: 1.5px;
-      color: #ff9100;
       font-weight: bold;
-      margin-bottom: 2px;
+      padding: 4px 12px;
+      margin-bottom: 8px;
+      background: rgba(0, 0, 0, 0.75);
+      border-radius: 6px;
     }
-    .time {
-      font-size: 40px;
+    .clock { display: flex; align-items: center; gap: 8px; }
+    .colon { display: flex; flex-direction: column; gap: 14px; }
+    .colon span { width: 6px; height: 6px; border-radius: 50%; background: #777; }
+
+    .card {
+      position: relative;
+      width: 92px;
+      height: 108px;
+      perspective: 300px;
+      font-size: 60px;
       font-weight: bold;
-      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #dddddd;
     }
+    .half {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      background: #111111;
+      box-sizing: border-box;
+      border: 1px solid #2a2a2a;
+      backface-visibility: hidden;
+    }
+    .half span { position: absolute; left: 0; width: 100%; height: 108px; line-height: 108px; text-align: center; }
+    .top { top: 0; border-radius: 10px 10px 0 0; border-bottom: 1px solid #000; }
+    .top span { top: -1px; }
+    .bottom { bottom: 0; border-radius: 0 0 10px 10px; border-top: 1px solid #000; }
+    .bottom span { bottom: -1px; }
+
+    .flap-top { transform-origin: bottom; visibility: hidden; z-index: 2; }
+    .flap-bottom { transform-origin: top; visibility: hidden; z-index: 2; }
+    .flipping .flap-top { visibility: visible; animation: foldDown 0.3s ease-in forwards; }
+    .flipping .flap-bottom { visibility: visible; transform: rotateX(90deg); animation: foldIn 0.3s ease-out 0.3s forwards; }
+    @keyframes foldDown { from { transform: rotateX(0deg); } to { transform: rotateX(-90deg); } }
+    @keyframes foldIn { from { transform: rotateX(90deg); } to { transform: rotateX(0deg); } }
   </style>
 </head>
 <body>
   <div class="box">
     <div class="session" id="sessionLabel">PREP</div>
-    <div class="time" id="timer">01:00</div>
+    <div class="clock">
+      <div class="card" id="mins"></div>
+      <div class="colon"><span></span><span></span></div>
+      <div class="card" id="secs"></div>
+    </div>
   </div>
 
   <!-- Continuous Forest Rain Loop -->
@@ -59,6 +93,43 @@
     window.addEventListener("keydown", ensureRainPlaying, { once: true });
     setInterval(ensureRainPlaying, 5000);
 
+    function makeCard(id) {
+      const card = document.getElementById(id);
+      card.innerHTML =
+        '<div class="half top"><span></span></div>' +
+        '<div class="half bottom"><span></span></div>' +
+        '<div class="half top flap-top"><span></span></div>' +
+        '<div class="half bottom flap-bottom"><span></span></div>';
+      const [top, bottom, flapTop, flapBottom] = card.querySelectorAll("span");
+      let current = null;
+      let timeout;
+
+      return function (value) {
+        if (value === current) return;
+        clearTimeout(timeout);
+        card.classList.remove("flipping");
+
+        if (current === null) {
+          top.textContent = bottom.textContent = value;
+        } else {
+          top.textContent = value;          // new number, revealed behind the flap
+          bottom.textContent = current;     // old number, until the flap covers it
+          flapTop.textContent = current;
+          flapBottom.textContent = value;
+          void card.offsetWidth;            // restart the animation
+          card.classList.add("flipping");
+          timeout = setTimeout(() => {
+            bottom.textContent = value;
+            card.classList.remove("flipping");
+          }, 620);
+        }
+        current = value;
+      };
+    }
+
+    const setMins = makeCard("mins");
+    const setSecs = makeCard("secs");
+
     // 1-minute prep, then 60-minute focus / 10-minute break
     const prepSec = 1 * 60;
     const focusSec = 60 * 60;
@@ -66,11 +137,25 @@
 
     let currentPhase = "prep";
     let sessionNum = 1;
-    let remaining = prepSec;
+    let phaseEnd = Date.now() + prepSec * 1000;
+
+    function nextPhase() {
+      if (currentPhase === "focus") {
+        currentPhase = "break";
+        phaseEnd += breakSec * 1000;
+      } else {
+        if (currentPhase === "break") sessionNum++;
+        currentPhase = "focus";
+        phaseEnd += focusSec * 1000;
+      }
+    }
 
     function render() {
-      const sessionLabel = document.getElementById("sessionLabel");
+      // Uses the real clock, so the timer does not drift during long streams
+      while (Date.now() >= phaseEnd + 1000) nextPhase();
+      const remaining = Math.max(0, Math.ceil((phaseEnd - Date.now()) / 1000));
 
+      const sessionLabel = document.getElementById("sessionLabel");
       if (currentPhase === "prep") {
         sessionLabel.textContent = "PREP";
         sessionLabel.style.color = "#ff9100";
@@ -82,29 +167,12 @@
         sessionLabel.style.color = "#29b6f6";
       }
 
-      const mins = String(Math.floor(remaining / 60)).padStart(2, "0");
-      const secs = String(remaining % 60).padStart(2, "0");
-      document.getElementById("timer").textContent = `${mins}:${secs}`;
+      setMins(String(Math.floor(remaining / 60)).padStart(2, "0"));
+      setSecs(String(remaining % 60).padStart(2, "0"));
     }
 
     render();
-
-    setInterval(() => {
-      if (remaining > 0) {
-        remaining--;
-      } else if (currentPhase === "prep") {
-        currentPhase = "focus";
-        remaining = focusSec;
-      } else if (currentPhase === "focus") {
-        currentPhase = "break";
-        remaining = breakSec;
-      } else {
-        sessionNum++;
-        currentPhase = "focus";
-        remaining = focusSec;
-      }
-      render();
-    }, 1000);
+    setInterval(render, 200);
   </script>
 </body>
 </html>
