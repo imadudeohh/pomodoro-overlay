@@ -37,19 +37,29 @@
       position: relative;
       width: 92px;
       height: 108px;
-      line-height: 106px;
-      text-align: center;
       font-size: 60px;
       font-weight: bold;
       font-variant-numeric: tabular-nums;
       color: #dddddd;
-      background: #111111;
-      border: 1px solid #2a2a2a;
-      border-radius: 10px;
-      box-sizing: border-box;
     }
-    /* the split-flap line across the middle, with no moving parts */
-    .card::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: #000; }
+    .half {
+      position: absolute;
+      left: 0;
+      width: 100%;
+      height: 50%;
+      overflow: hidden;
+      background: #111111;
+      box-sizing: border-box;
+      border: 1px solid #2a2a2a;
+    }
+    .half span { position: absolute; left: 0; width: 100%; height: 108px; line-height: 108px; text-align: center; }
+    .top { top: 0; border-radius: 10px 10px 0 0; border-bottom: 1px solid #000; }
+    .top span { top: -1px; }
+    .bottom { bottom: 0; border-radius: 0 0 10px 10px; border-top: 1px solid #000; }
+    .bottom span { bottom: -1px; }
+    /* Flaps fold flat around the middle line: full width all the way, no 3D tilt. */
+    .flap-top { transform-origin: 50% 100%; visibility: hidden; z-index: 2; }
+    .flap-bottom { transform-origin: 50% 0; visibility: hidden; z-index: 2; }
   </style>
 </head>
 <body>
@@ -82,10 +92,63 @@
     window.addEventListener("keydown", ensureRainPlaying, { once: true });
     setInterval(ensureRainPlaying, 5000);
 
+    const FLIP_MS = 500;
+
     function makeCard(id) {
       const card = document.getElementById(id);
+      card.innerHTML =
+        '<div class="half top"><span></span></div>' +
+        '<div class="half bottom"><span></span></div>' +
+        '<div class="half top flap-top"><span></span></div>' +
+        '<div class="half bottom flap-bottom"><span></span></div>';
+      const [top, bottom, flapTop, flapBottom] = card.querySelectorAll("span");
+      const upper = flapTop.parentNode;
+      const lower = flapBottom.parentNode;
+      let current = null;
+      let frame, fallback;
+
+      function finish() {
+        cancelAnimationFrame(frame);
+        clearTimeout(fallback);
+        bottom.textContent = current;
+        upper.style.visibility = lower.style.visibility = "hidden";
+      }
+
       return function (value) {
-        if (card.textContent !== value) card.textContent = value;
+        if (value === current) return;
+        if (current === null) {
+          current = value;
+          top.textContent = bottom.textContent = value;
+          return;
+        }
+        finish();
+        const old = current;
+        current = value;
+        top.textContent = value;        // new number, uncovered as the top flap falls
+        bottom.textContent = old;       // old number, until the lower flap covers it
+        flapTop.textContent = old;
+        flapBottom.textContent = value;
+        upper.style.transform = "scaleY(1)";
+        upper.style.visibility = "visible";
+        const start = performance.now();
+
+        // Animated from JavaScript so every captured frame shows the flap where it really is.
+        function step(now) {
+          const t = Math.max(0, (now - start) / FLIP_MS);
+          if (t >= 1) return finish();
+          if (t < 0.5) {
+            const a = t * 2;
+            upper.style.transform = "scaleY(" + Math.cos(a * a * Math.PI / 2) + ")";
+          } else {
+            const a = 1 - (t - 0.5) * 2;
+            upper.style.visibility = "hidden";
+            lower.style.transform = "scaleY(" + Math.cos(a * a * Math.PI / 2) + ")";
+            lower.style.visibility = "visible";
+          }
+          frame = requestAnimationFrame(step);
+        }
+        frame = requestAnimationFrame(step);
+        fallback = setTimeout(finish, FLIP_MS + 100);
       };
     }
 
