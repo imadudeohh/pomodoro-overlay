@@ -4,16 +4,21 @@
   <meta charset="UTF-8">
   <title>Pomodoro Overlay</title>
   <style>
-    :root { --scale: 1; }  /* change to resize: 0.8 smaller, 1.3 bigger */
+    :root { --scale: 1; }  /* the clock fills its window; use 0.8 for more margin */
     body {
       margin: 0;
-      padding: 12px;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       background: transparent;
       font-family: "Segoe UI", Arial, sans-serif;
       color: #ffffff;
       overflow: hidden;
     }
-    .box { display: inline-block; text-align: center; zoom: var(--scale); }
+    .box { display: inline-block; text-align: center; }
     .session {
       display: inline-block;
       font-size: 14px;
@@ -173,6 +178,17 @@
 
     render();
     setInterval(render, 200);
+
+    // Size the clock to the window (or the app's layer box), keeping a small margin.
+    function fitClock() {
+      const box = document.querySelector(".box");
+      box.style.zoom = 1;
+      const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scale")) || 1;
+      const fit = Math.min(window.innerWidth / box.offsetWidth, window.innerHeight / box.offsetHeight);
+      if (fit > 0) box.style.zoom = fit * 0.9 * scale;
+    }
+    window.addEventListener("resize", fitClock);
+    fitClock();
   </script>
 </body>
 </html>
